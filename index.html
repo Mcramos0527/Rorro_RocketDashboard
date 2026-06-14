@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rorro RocketDashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  :root {
+    --green: #00FF41;
+    --green-dim: rgba(0,255,65,0.5);
+    --green-glow: rgba(0,255,65,0.15);
+    --green-glow-s: rgba(0,255,65,0.4);
+    --cyan: #00D4FF;
+    --cyan-glow: rgba(0,212,255,0.2);
+    --red: #FF0040;
+    --red-glow: rgba(255,0,64,0.2);
+    --yellow: #FFD700;
+    --yellow-glow: rgba(255,215,0,0.2);
+    --bg: #000000;
+    --bg-card: #030d03;
+    --border: rgba(0,255,65,0.25);
+    --border-b: rgba(0,255,65,0.65);
+    --text-dim: rgba(0,255,65,0.45);
+    --font-mono: 'Share Tech Mono', 'Courier New', monospace;
+    --font-disp: 'Orbitron', monospace;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg);
+    color: var(--green);
+    font-family: var(--font-mono);
+    overflow: hidden;
+    user-select: none;
+  }
+
+  /* MATRIX CANVAS */
+  #matrix-canvas {
+    position: fixed; inset: 0;
+    z-index: 0; opacity: 0.11;
+    pointer-events: none;
+  }
+
+  /* CRT SCANLINES */
+  #crt {
+    position: fixed; inset: 0; z-index: 1; pointer-events: none;
+    background: repeating-linear-gradient(
+      0deg, transparent, transparent 2px,
+      rgba(0,0,0,0.16) 2px, rgba(0,0,0,0.16) 4px
+    );
+  }
+
+  /* VIGNETTE */
+  #vig {
+    position: fixed; inset: 0; z-index: 2; pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.75) 100%);
+  }
+
+  /* APP SHELL */
+  #app {
+    position: relative; z-index: 3;
+    width: 100vw; height: 100vh;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    padding: 10px 14px;
+    gap: 0;
+    overflow: hidden;
+  }
+
+  /* ── HEADER ── */
+  #header {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    align-items: center;
+    gap: 20px;
+    padding: 10px 18px;
+    border: 1px solid var(--border-b);
+    border-bottom: 2px solid var(--green);
+    background: rgba(0,255,65,0.025);
+    box-shadow: 0 0 22px var(--green-glow), inset 0 0 22px rgba(0,255,65,0.025);
+    margin-bottom: 10px;
+    position: relative; overflow: hidden;
+  }
+
+  #header::before {
+    content: '';
+    position: absolute; top: 0; left: -60%;
+    width: 60%; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--green), transparent);
+    animation: scan-h 4s linear infinite;
+  }
+  @keyframes scan-h { to { left: 160%; } }
+
+  .hdr-brand { display: flex; flex-direction: column; gap: 3px; }
+
+  #typed-title {
+    font-family: var(--font-disp);
+    font-size: clamp(15px, 2vw, 25px);
+    font-weight: 900;
+    letter-spacing: 0.1em;
+    color: var(--green);
+    text-shadow: 0 0 10px var(--green), 0 0 32px var(--green-glow-s), 0 0 60px rgba(0,255,65,0.15);
+    white-space: nowrap;
+    min-height: 1.4em;
+  }
+
+  .hdr-sub {
+    font-size: 10px;
+    color: var(--cyan);
+    letter-spacing: 0.28em;
+    text-shadow: 0 0 8px var(--cyan);
+    opacity: 0;
+    animation: fadein 0.5s ease 2.6s forwards;
+  }
+  @keyframes fadein { to { opacity: 1; } }
+
+  .hdr-agency {
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    padding: 7px 18px;
+    border: 1px solid rgba(0,212,255,0.35);
+    background: rgba(0,212,255,0.04);
+    box-shadow: 0 0 14px var(--cyan-glow);
+  }
+  .agency-lbl { font-size: 9px; color: var(--text-dim); letter-spacing: 0.3em; }
+  .agency-nm  {
+    font-family: var(--font-disp); font-size: 13px; font-weight: 700;
+    color: var(--cyan); letter-spacing: 0.15em;
+    text-shadow: 0 0 8px var(--cyan);
+  }
+
+  .hdr-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; }
+
+  #live-clock {
+    font-family: var(--font-disp);
+    font-size: clamp(13px, 1.5vw, 19px);
+    color: var(--green);
+    text-shadow: 0 0 8px var(--green);
+    letter-spacing: 0.06em;
+  }
+
+  .status-badge {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 10px; letter-spacing: 0.22em; color: var(--green);
+  }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green), 0 0 18px var(--green);
+    animation: blink-d 1.2s step-end infinite;
+  }
+  @keyframes blink-d { 0%,100%{opacity:1} 50%{opacity:0} }
+
+  /* ── MAIN ── */
+  #main {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: 10px;
+    overflow: hidden;
+    min-height: 0;
+  }
+
+  /* ── KPI ROW ── */
+  #kpi-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+  }
+
+  .kpi-card {
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    padding: 12px 16px;
+    position: relative; overflow: hidden;
+    opacity: 0; transform: translateY(20px);
+    animation: card-in 0.55s ease forwards;
+    transition: border-color 0.3s, box-shadow 0.3s;
+  }
+  .kpi-card:nth-child(1){animation-delay:.30s}
+  .kpi-card:nth-child(2){animation-delay:.45s}
+  .kpi-card:nth-child(3){animation-delay:.60s}
+  .kpi-card:nth-child(4){animation-delay:.75s}
+  @keyframes card-in { to { opacity:1; transform:translateY(0); } }
+
+  .kpi-card:hover {
+    border-color: var(--green);
+    box-shadow: 0 0 26px var(--green-glow), inset 0 0 18px rgba(0,255,65,0.03);
+  }
+  .kpi-card::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: var(--green); box-shadow: 0 0 8px var(--green); opacity: 0.55;
+  }
+  .kpi-card::after {
+    content: '';
+    position: absolute; bottom: 0; right: 0;
+    width: 36px; height: 36px;
+    border-top: 1px solid rgba(0,255,65,0.18);
+    border-left: 1px solid rgba(0,255,65,0.18);
+    pointer-events: none;
+  }
+
+  .kpi-icon { position: absolute; top: 9px; right: 12px; font-size: 20px; opacity: 0.14; }
+  .kpi-lbl  { font-size: 9px; letter-spacing: 0.32em; color: var(--text-dim); text-transform: uppercase; margin-bottom: 5px; }
+  .kpi-val  {
+    font-family: var(--font-disp);
+    font-size: clamp(18px, 2.3vw, 30px);
+    font-weight: 900;
+    color: var(--green);
+    text-shadow: 0 0 12px var(--green), 0 0 30px var(--green-glow-s);
+    letter-spacing: 0.04em; line-height: 1; margin-bottom: 5px;
+  }
+  .kpi-ch { font-size: 11px; letter-spacing: 0.1em; display: flex; align-items: center; gap: 4px; }
+  .kpi-ch.up   { color: var(--green); text-shadow: 0 0 6px var(--green); }
+  .kpi-ch.down { color: var(--red);   text-shadow: 0 0 6px var(--red); }
+
+  /* corners for any panel */
+  .c-tl,.c-tr,.c-bl,.c-br { position:absolute; width:11px; height:11px; pointer-events:none; }
+  .c-tl { top:0;    left:0;  border-top:  1.5px solid var(--green); border-left: 1.5px solid var(--green); }
+  .c-tr { top:0;    right:0; border-top:  1.5px solid var(--green); border-right:1.5px solid var(--green); }
+  .c-bl { bottom:0; left:0;  border-bottom:1.5px solid var(--green);border-left: 1.5px solid var(--green); }
+  .c-br { bottom:0; right:0; border-bottom:1.5px solid var(--green);border-right:1.5px solid var(--green); }
+
+  /* ── CHARTS ROW ── */
+  #charts-row {
+    display: grid;
+    grid-template-columns: 3fr 2fr;
+    gap: 10px;
+    min-height: 0;
+  }
+
+  .panel {
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    padding: 12px 16px;
+    position: relative; overflow: hidden;
+    display: flex; flex-direction: column;
+    opacity: 0;
+    animation: card-in 0.55s ease forwards;
+  }
+  .panel:nth-child(1){animation-delay:.90s}
+  .panel:nth-child(2){animation-delay:1.05s}
+
+  .panel::after {
+    content: '';
+    position: absolute; bottom: 0; right: 0;
+    width: 55px; height: 55px;
+    border-top: 1px solid var(--border);
+    border-left: 1px solid var(--border);
+    pointer-events: none;
+  }
+
+  .grid-bg {
+    position: absolute; inset: 0; pointer-events: none;
+    background-image:
+      linear-gradient(rgba(0,255,65,0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,255,65,0.025) 1px, transparent 1px);
+    background-size: 28px 28px;
+  }
+
+  .panel-hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 10px; flex-shrink: 0;
+    position: relative; z-index: 1;
+  }
+  .panel-ttl {
+    font-family: var(--font-disp); font-size: 10px; font-weight: 700;
+    letter-spacing: 0.22em; color: var(--cyan);
+    text-shadow: 0 0 8px var(--cyan); text-transform: uppercase;
+  }
+  .panel-tag {
+    font-size: 9px; padding: 2px 8px;
+    border: 1px solid var(--border); color: var(--text-dim); letter-spacing: 0.18em;
+  }
+
+  .chart-wrap { flex: 1; position: relative; min-height: 0; z-index: 1; }
+
+  /* ── TABLE SECTION ── */
+  #tbl-section {
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    padding: 10px 16px;
+    position: relative; overflow: hidden;
+    opacity: 0;
+    animation: card-in 0.55s ease 1.2s forwards;
+  }
+
+  .tbl-hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 7px;
+  }
+
+  #ticker-wrap {
+    font-size: 9px; color: var(--text-dim);
+    letter-spacing: 0.13em; overflow: hidden;
+    border-left: 2px solid var(--green); padding-left: 8px;
+    width: 55%;
+  }
+  #ticker-inner { display: inline-block; white-space: nowrap; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  thead th {
+    font-size: 9px; letter-spacing: 0.28em; color: var(--text-dim);
+    text-align: left; padding: 4px 8px;
+    border-bottom: 1px solid var(--border);
+    font-weight: normal; text-transform: uppercase;
+  }
+  tbody tr {
+    border-bottom: 1px solid rgba(0,255,65,0.055);
+    transition: background 0.18s;
+  }
+  tbody tr:hover { background: rgba(0,255,65,0.035); }
+  tbody td { padding: 6px 8px; color: rgba(0,255,65,0.82); }
+  tbody td:first-child { color: var(--green); font-weight: bold; }
+
+  .badge {
+    display: inline-block; padding: 2px 8px;
+    font-size: 9px; letter-spacing: 0.18em;
+    border: 1px solid; text-transform: uppercase;
+  }
+  .b-active    { color:var(--green);  border-color:var(--green);  box-shadow:0 0 6px var(--green-glow);  background:rgba(0,255,65,0.05); }
+  .b-paused    { color:var(--yellow); border-color:var(--yellow); box-shadow:0 0 6px var(--yellow-glow); background:rgba(255,215,0,0.05); }
+  .b-completed { color:var(--cyan);   border-color:var(--cyan);   box-shadow:0 0 6px var(--cyan-glow);   background:rgba(0,212,255,0.05); }
+
+  .plt-tag {
+    font-size: 9px; padding: 1px 6px;
+    background: rgba(0,255,65,0.07);
+    border: 1px solid rgba(0,255,65,0.18);
+    color: var(--text-dim); letter-spacing: 0.1em;
+  }
+
+  /* ── FOOTER ── */
+  #footer {
+    padding: 6px 16px;
+    border-top: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    margin-top: 10px;
+    font-size: 10px; color: var(--text-dim); letter-spacing: 0.18em;
+  }
+  .ftr-brand { color: var(--green); text-shadow: 0 0 6px var(--green-glow); }
+  .ftr-tag   { color: var(--cyan); }
+  .ftr-sys   { font-size: 9px; color: rgba(0,255,65,0.28); letter-spacing: 0.1em; }
+
+  .blink-cur {
+    display: inline-block;
+    width: 8px; height: 13px;
+    background: var(--green);
+    margin-left: 3px; vertical-align: middle;
+    animation: blink-c 1s step-end infinite;
+  }
+  @keyframes blink-c { 0%,100%{opacity:1} 50%{opacity:0} }
+</style>
+</head>
+<body>
+
+<canvas id="matrix-canvas"></canvas>
+<div id="crt"></div>
+<div id="vig"></div>
+
+<div id="app">
+
+  <!-- HEADER -->
+  <header id="header">
+    <div class="hdr-brand">
+      <div id="typed-title"></div>
+      <div class="hdr-sub">// your data. ignited. &nbsp;&#9658;&nbsp; mission control interface v2.4.1</div>
+    </div>
+    <div class="hdr-agency">
+      <div class="agency-lbl">// client</div>
+      <div class="agency-nm">AGENCY_NAME</div>
+    </div>
+    <div class="hdr-meta">
+      <div id="live-clock">--:--:--</div>
+      <div class="status-badge">
+        <span class="status-dot"></span>
+        SYSTEM ONLINE
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN -->
+  <div id="main">
+
+    <!-- KPI ROW -->
+    <div id="kpi-row">
+      <div class="kpi-card">
+        <span class="c-tl"></span><span class="c-tr"></span><span class="c-bl"></span><span class="c-br"></span>
+        <div class="kpi-icon">&#128225;</div>
+        <div class="kpi-lbl">// total reach</div>
+        <div class="kpi-val" id="kv-reach">0</div>
+        <div class="kpi-ch up" id="kc-reach">&#9650; loading...</div>
+      </div>
+      <div class="kpi-card">
+        <span class="c-tl"></span><span class="c-tr"></span><span class="c-bl"></span><span class="c-br"></span>
+        <div class="kpi-icon">&#128065;</div>
+        <div class="kpi-lbl">// impressions</div>
+        <div class="kpi-val" id="kv-imp">0</div>
+        <div class="kpi-ch up" id="kc-imp">&#9650; loading...</div>
+      </div>
+      <div class="kpi-card">
+        <span class="c-tl"></span><span class="c-tr"></span><span class="c-bl"></span><span class="c-br"></span>
+        <div class="kpi-icon">&#9889;</div>
+        <div class="kpi-lbl">// conversions</div>
+        <div class="kpi-val" id="kv-conv">0</div>
+        <div class="kpi-ch up" id="kc-conv">&#9650; loading...</div>
+      </div>
+      <div class="kpi-card">
+        <span class="c-tl"></span><span class="c-tr"></span><span class="c-bl"></span><span class="c-br"></span>
+        <div class="kpi-icon">&#128640;</div>
+        <div class="kpi-lbl">// ROI</div>
+        <div class="kpi-val" id="kv-roi">0%</div>
+        <div class="kpi-ch down" id="kc-roi">&#9660; loading...</div>
+      </div>
+    </div>
+
+    <!-- CHARTS ROW -->
+    <div id="charts-row">
+      <div class="panel">
+        <div class="grid-bg"></div>
+        <span class="c-tl"></span><span class="c-tr"></span><span class="c-bl"></span><span class="c-br"></span>
+        <div class="panel-hdr">
+          <div class="panel-ttl">// performance trajectory &mdash; 6 months</div>
+          <div class="panel-tag">LEADS vs CONVERSIONS</div>
+        </div>
+        <div class="chart-wrap"><canvas id="line-chart"></canvas></div>
+      </div>
+      <div class="panel">
+        <div class="grid-bg"></div>
+        <span class="c-tl"></span><span class="c-tr"></span><span class="c-bl"></span><span class="c-br"></span>
+        <div class="panel-hdr">
+          <div class="panel-ttl">// top campaigns &mdash; ad spend</div>
+          <div class="panel-tag">USD $000s</div>
+        </div>
+        <div class="chart-wrap"><canvas id="bar-chart"></canvas></div>
+      </div>
+    </div>
+
+    <!-- DATA TABLE -->
+    <div id="tbl-section">
+      <span class="c-tl"></span><span class="c-tr"></span><span class="c-bl"></span><span class="c-br"></span>
+      <div class="tbl-hdr">
+        <div class="panel-ttl">// recent campaign log</div>
+        <div id="ticker-wrap"><span id="ticker-inner"></span></div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Campaign Name</th>
+            <th>Platform</th>
+            <th>Budget</th>
+            <th>Clicks</th>
+            <th>CTR</th>
+            <th>Conv.</th>
+            <th>CPA</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="tbl-body"></tbody>
+      </table>
+    </div>
+
+  </div>
+
+  <!-- FOOTER -->
+  <footer id="footer">
+    <div>
+      <span class="ftr-brand">POWERED BY RORRO ROCKETDASHBOARD &#128640;</span>
+      <span> | </span>
+      <span class="ftr-tag">YOUR DATA. IGNITED.</span>
+      <span class="blink-cur"></span>
+    </div>
+    <div class="ftr-sys">
+      SYS: ALL NODES OPERATIONAL &nbsp;|&nbsp; DATA LATENCY: 12ms &nbsp;|&nbsp; UPTIME: 99.97% &nbsp;|&nbsp; LAST SYNC: <span id="last-sync">--:--:--</span>
+    </div>
+  </footer>
+
+</div>
+
+<script>
+/* ─── MATRIX RAIN ─── */
+(function () {
+  const canvas = document.getElementById('matrix-canvas');
+  const ctx    = canvas.getContext('2d');
+  const chars  = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@#$%^&*()[]|<>?RORRO';
+  let cols, drops;
+
+  function resize() {
+    canvas.width  = window.innerWidth;
+    canvas.height = window.innerHeight;
+    cols  = Math.floor(canvas.width / 16);
+    drops = Array.from({ length: cols }, () => Math.random() * -60);
+  }
+
+  function draw() {
+    ctx.fillStyle = 'rgba(0,0,0,0.05)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.font = '13px Share Tech Mono,monospace';
+    for (let i = 0; i < cols; i++) {
+      const char = chars[Math.floor(Math.random() * chars.length)];
+      const x = i * 16, y = drops[i] * 16;
+      ctx.fillStyle = '#00FF41';
+      ctx.fillText(char, x, y);
+      drops[i]++;
+      if (y > canvas.height && Math.random() > 0.975) drops[i] = 0;
+    }
+  }
+
+  resize();
+  window.addEventListener('resize', resize);
+  setInterval(draw, 50);
+}());
+
+/* ─── CLOCK ─── */
+function updateClock() {
+  const d = new Date();
+  const t = [d.getHours(), d.getMinutes(), d.getSeconds()]
+    .map(n => String(n).padStart(2, '0')).join(':');
+  document.getElementById('live-clock').textContent = t;
+  document.getElementById('last-sync').textContent  = t;
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+/* ─── TYPING TITLE ─── */
+(function () {
+  const el   = document.getElementById('typed-title');
+  const text = 'RORRO ROCKETDASHBOARD 🚀';
+  let i = 0;
+  function step() {
+    i++;
+    el.textContent = text.slice(0, i) + (i < text.length ? '_' : '');
+    if (i < text.length) setTimeout(step, 65);
+  }
+  setTimeout(step, 350);
+}());
+
+/* ─── COUNTER ANIMATION ─── */
+function animateCounter(el, target, fmt, dur) {
+  const start = performance.now();
+  (function tick(now) {
+    const p = Math.min((now - start) / dur, 1);
+    const e = 1 - Math.pow(1 - p, 4);
+    el.textContent = fmt(target * e);
+    if (p < 1) requestAnimationFrame(tick);
+    else        el.textContent = fmt(target);
+  }(start));
+}
+
+function fmtBig(n) {
+  if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M';
+  if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+  return Math.round(n).toLocaleString();
+}
+
+setTimeout(function () {
+  animateCounter(document.getElementById('kv-reach'), 4820000, fmtBig, 1800);
+  animateCounter(document.getElementById('kv-imp'),   12300000, fmtBig, 1800);
+  animateCounter(document.getElementById('kv-conv'),  38740, fmtBig, 1800);
+  animateCounter(document.getElementById('kv-roi'), 347, function(v){ return Math.round(v)+'%'; }, 1800);
+
+  document.getElementById('kc-reach').textContent = '▲ +18.4% vs last month';
+  document.getElementById('kc-imp').textContent   = '▲ +24.1% vs last month';
+  document.getElementById('kc-conv').textContent  = '▲ +11.7% vs last month';
+  var roiEl = document.getElementById('kc-roi');
+  roiEl.textContent = '▼ -3.2% vs last month';
+  roiEl.className   = 'kpi-ch down';
+}, 850);
+
+/* ─── CHART GLOBAL CONFIG ─── */
+Chart.defaults.color       = 'rgba(0,255,65,0.48)';
+Chart.defaults.borderColor = 'rgba(0,255,65,0.07)';
+Chart.defaults.font.family = "'Share Tech Mono',monospace";
+Chart.defaults.font.size   = 11;
+
+/* ─── LINE CHART ─── */
+setTimeout(function () {
+  var ctx2 = document.getElementById('line-chart').getContext('2d');
+
+  var gGrad = ctx2.createLinearGradient(0, 0, 0, 300);
+  gGrad.addColorStop(0, 'rgba(0,255,65,0.18)');
+  gGrad.addColorStop(1, 'rgba(0,255,65,0)');
+
+  var cGrad = ctx2.createLinearGradient(0, 0, 0, 300);
+  cGrad.addColorStop(0, 'rgba(0,212,255,0.14)');
+  cGrad.addColorStop(1, 'rgba(0,212,255,0)');
+
+  new Chart(ctx2, {
+    type: 'line',
+    data: {
+      labels: ['JAN','FEB','MAR','APR','MAY','JUN'],
+      datasets: [
+        {
+          label: 'LEADS',
+          data: [8200, 9400, 11200, 13800, 15600, 18200],
+          borderColor: '#00FF41', borderWidth: 2,
+          backgroundColor: gGrad, fill: true, tension: 0.42,
+          pointBackgroundColor: '#00FF41', pointBorderColor: '#000',
+          pointBorderWidth: 2, pointRadius: 5, pointHoverRadius: 8
+        },
+        {
+          label: 'CONVERSIONS',
+          data: [1640, 2100, 2900, 3700, 4200, 5100],
+          borderColor: '#00D4FF', borderWidth: 2,
+          backgroundColor: cGrad, fill: true, tension: 0.42,
+          pointBackgroundColor: '#00D4FF', pointBorderColor: '#000',
+          pointBorderWidth: 2, pointRadius: 5, pointHoverRadius: 8
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      animation: { duration: 1800, easing: 'easeInOutQuart' },
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: {
+          labels: { color:'rgba(0,255,65,0.5)', padding:16, font:{size:10}, usePointStyle:true }
+        },
+        tooltip: {
+          backgroundColor:'rgba(0,5,0,0.92)', borderColor:'#00FF41', borderWidth:1,
+          titleColor:'#00FF41', bodyColor:'rgba(0,255,65,0.8)', padding:10
+        }
+      },
+      scales: {
+        x: {
+          grid: { color:'rgba(0,255,65,0.055)' },
+          ticks:{ color:'rgba(0,255,65,0.48)' }
+        },
+        y: {
+          grid: { color:'rgba(0,255,65,0.055)' },
+          ticks:{
+            color:'rgba(0,255,65,0.48)',
+            callback: function(v){ return v>=1000?(v/1000).toFixed(0)+'K':v; }
+          }
+        }
+      }
+    }
+  });
+}, 1100);
+
+/* ─── BAR CHART ─── */
+setTimeout(function () {
+  var ctx3 = document.getElementById('bar-chart').getContext('2d');
+  var barCols = [
+    { border:'#00FF41', bg:'rgba(0,255,65,0.18)',   hover:'rgba(0,255,65,0.32)' },
+    { border:'#00D4FF', bg:'rgba(0,212,255,0.16)',  hover:'rgba(0,212,255,0.30)' },
+    { border:'#FFD700', bg:'rgba(255,215,0,0.14)',  hover:'rgba(255,215,0,0.28)' },
+    { border:'rgba(0,255,65,0.55)',  bg:'rgba(0,255,65,0.1)',   hover:'rgba(0,255,65,0.2)' },
+    { border:'rgba(0,212,255,0.55)', bg:'rgba(0,212,255,0.1)', hover:'rgba(0,212,255,0.2)' }
+  ];
+
+  new Chart(ctx3, {
+    type: 'bar',
+    data: {
+      labels: ['META Q2','GOOGLE BRAND','TIKTOK AWARE','META RETARGET','GOOGLE PMAX'],
+      datasets: [{
+        label: 'AD SPEND ($)',
+        data: [48200, 36700, 28900, 22100, 17400],
+        backgroundColor: barCols.map(function(c){ return c.bg; }),
+        borderColor:     barCols.map(function(c){ return c.border; }),
+        borderWidth: 1.5,
+        borderRadius: 2,
+        hoverBackgroundColor: barCols.map(function(c){ return c.hover; })
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      animation: {
+        duration: 1600, easing: 'easeInOutQuart',
+        delay: function(ctx){ return ctx.dataIndex * 120; }
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor:'rgba(0,5,0,0.92)', borderColor:'#00FF41', borderWidth:1,
+          titleColor:'#00FF41', bodyColor:'rgba(0,255,65,0.8)', padding:10,
+          callbacks: {
+            label: function(ctx){ return ' $' + ctx.parsed.y.toLocaleString(); }
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { display: false },
+          ticks:{ color:'rgba(0,255,65,0.48)', font:{size:9}, maxRotation:0 }
+        },
+        y: {
+          grid: { color:'rgba(0,255,65,0.055)' },
+          ticks:{
+            color:'rgba(0,255,65,0.48)',
+            callback: function(v){ return '$'+(v/1000).toFixed(0)+'K'; }
+          }
+        }
+      }
+    }
+  });
+}, 1200);
+
+/* ─── DATA TABLE ─── */
+var campaignData = [
+  { name:'META Q2 PROMO BLAST',      platform:'META ADS',   budget:'$48,200', clicks:'284,700', ctr:'3.2%', conv:'9,420',  cpa:'$5.12', status:'ACTIVE'    },
+  { name:'GOOGLE BRAND AWARENESS',   platform:'GOOGLE ADS', budget:'$36,700', clicks:'198,300', ctr:'2.8%', conv:'6,210',  cpa:'$5.91', status:'ACTIVE'    },
+  { name:'TIKTOK GEN-Z AWARENESS',   platform:'TIKTOK ADS', budget:'$28,900', clicks:'412,100', ctr:'4.7%', conv:'4,890',  cpa:'$5.91', status:'PAUSED'    },
+  { name:'META RETARGETING WAVE 3',  platform:'META ADS',   budget:'$22,100', clicks:'143,600', ctr:'2.1%', conv:'7,830',  cpa:'$2.82', status:'COMPLETED' },
+  { name:'GOOGLE PMAX - CONVERSION', platform:'GOOGLE ADS', budget:'$17,400', clicks:'96,200',  ctr:'1.9%', conv:'3,180',  cpa:'$5.47', status:'ACTIVE'    }
+];
+
+var tbody = document.getElementById('tbl-body');
+campaignData.forEach(function (c, i) {
+  var tr = document.createElement('tr');
+  tr.style.opacity   = '0';
+  tr.style.transform = 'translateX(-12px)';
+  tr.style.transition = 'opacity 0.38s ease ' + (1.4 + i * 0.1) + 's, transform 0.38s ease ' + (1.4 + i * 0.1) + 's';
+
+  var badgeClass = c.status === 'ACTIVE' ? 'badge b-active' : c.status === 'PAUSED' ? 'badge b-paused' : 'badge b-completed';
+
+  function td(text, extraClass) {
+    var el = document.createElement('td');
+    if (extraClass) el.className = extraClass;
+    el.textContent = text;
+    return el;
+  }
+
+  tr.appendChild(td(c.name));
+
+  var pltTd = document.createElement('td');
+  var pltSpan = document.createElement('span');
+  pltSpan.className   = 'plt-tag';
+  pltSpan.textContent = c.platform;
+  pltTd.appendChild(pltSpan);
+  tr.appendChild(pltTd);
+
+  var budTd = td(c.budget);
+  budTd.style.color = 'var(--cyan)';
+  tr.appendChild(budTd);
+
+  tr.appendChild(td(c.clicks));
+  tr.appendChild(td(c.ctr));
+
+  var convTd = td(c.conv);
+  convTd.style.color      = 'var(--green)';
+  convTd.style.textShadow = '0 0 6px var(--green-glow)';
+  tr.appendChild(convTd);
+
+  tr.appendChild(td(c.cpa));
+
+  var stTd = document.createElement('td');
+  var badge = document.createElement('span');
+  badge.className   = badgeClass;
+  badge.textContent = c.status;
+  stTd.appendChild(badge);
+  tr.appendChild(stTd);
+
+  tbody.appendChild(tr);
+  setTimeout(function () {
+    tr.style.opacity   = '1';
+    tr.style.transform = 'translateX(0)';
+  }, 60);
+});
+
+/* ─── TICKER ─── */
+(function () {
+  var items = [
+    '[ META ADS: REACH 4.82M +18.4% ]',
+    '[ GOOGLE ADS: CPC $0.84 +2.1% ]',
+    '[ TIKTOK: VIEWS 2.1M +41.2% ]',
+    '[ EMAIL: OPEN RATE 28.7% +3.4% ]',
+    '[ ROAS: 3.47x ]',
+    '[ ACTIVE CAMPAIGNS: 3 ]',
+    '[ TOTAL SPEND MTD: $153,300 ]'
+  ];
+  var sep  = '    //    ';
+  var full = items.join(sep) + sep;
+  var tickerEl = document.getElementById('ticker-inner');
+  tickerEl.textContent = full + full;
+
+  var totalWidth = tickerEl.scrollWidth / 2;
+  var pos = 0;
+  (function animate() {
+    pos += 0.6;
+    if (pos >= totalWidth) pos = 0;
+    tickerEl.style.transform = 'translateX(-' + pos + 'px)';
+    requestAnimationFrame(animate);
+  }());
+}());
+</script>
+</body>
+</html>
